@@ -1,4 +1,4 @@
--- Keep the Herdr prefix. A second Ctrl+Q sends the literal key.
+-- Ctrl+Q is the prefix. A second Ctrl+Q sends the literal key.
 local function prefix(key, action, args)
 	rex.bind("ctrl+q>" .. key, action, args)
 end
@@ -72,10 +72,6 @@ rex.bind("ctrl+q>shift+0", "session.next")
 prefix("a", "pane.view_activity")
 prefix("shift+a", "pane.go_to")
 prefix("g", "pane.go_to")
-
--- Herdr: Ctrl+Q and resize bindings were merged in place above.
-
--- Ghostty: the raw terminal sequences are omitted.
 
 -- Terminal and session picker shortcuts
 rex.bind("cmd+k", "com.superlogical.terminal.clear")

@@ -1,9 +1,8 @@
-# ~/.zprofile — symlinked from ~/dotfiles/zprofile
-#
-# Runs for login shells, including non-interactive ones, which is where
-# ~/.zshrc never gets read. Homebrew only: everything else lives in the zshrc.
-
-for _brew in /opt/homebrew/bin/brew /home/linuxbrew/.linuxbrew/bin/brew; do
-    [ -x "$_brew" ] && eval "$("$_brew" shellenv)" && break
+# Homebrew for login shells and standalone interactive shells via .zshrc.
+for _brew in /opt/homebrew/bin/brew /home/linuxbrew/.linuxbrew/bin/brew /usr/local/bin/brew; do
+    if [[ -x $_brew ]]; then
+        eval "$("$_brew" shellenv zsh)"
+        break
+    fi
 done
 unset _brew

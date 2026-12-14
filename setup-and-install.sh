@@ -368,7 +368,7 @@ accounts_state_get() {
     sed -n "s/^$key=//p" "$ACCOUNTS_STATE" | head -1
 }
 
-# claude-dez -> ~/.claude-dez, work -> ~/.claude-work. The first alias is always
+# claude-work or work -> ~/.claude-work. The first alias is always
 # the primary account, ~/.claude, which already exists and is already logged in.
 account_dir_for() {
     local name="$1"
