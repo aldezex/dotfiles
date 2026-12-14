@@ -191,43 +191,6 @@ po() {
 # ---------------------------------------------------------------------------
 # Toolchains
 # ---------------------------------------------------------------------------
-# nvm: sourcing nvm.sh costs ~200 ms, two thirds of the whole startup. Instead
-# the bin directory of the `default` version goes straight onto PATH — which is
-# all that node/npm/npx need — and nvm itself loads the first time it is called.
-export NVM_DIR="$HOME/.nvm"
-() {
-    emulate -L zsh
-    setopt local_options null_glob numeric_glob_sort
-
-    local marker=''
-    [ -r "$NVM_DIR/alias/default" ] && marker=$(<"$NVM_DIR/alias/default")
-
-    local -a candidates
-    case "$marker" in
-        v*)         candidates=("$NVM_DIR/versions/node/$marker"/bin) ;;
-        ''|lts/*)   candidates=("$NVM_DIR/versions/node"/v*/bin) ;;
-        *)          candidates=("$NVM_DIR/versions/node/v${marker}"/bin
-                                "$NVM_DIR/versions/node/v${marker}".*/bin) ;;
-    esac
-
-    # numeric_glob_sort orders by number, so the last one is the highest.
-    (( $#candidates )) && path=("${candidates[-1]}" $path)
-}
-
-nvm() {
-    unset -f nvm
-    [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
-    nvm "$@"
-}
-
-# pnpm — the default location differs between macOS and Linux/WSL
-if [[ "$OSTYPE" == darwin* ]]; then
-    export PNPM_HOME="$HOME/Library/pnpm"
-else
-    export PNPM_HOME="${XDG_DATA_HOME:-$HOME/.local/share}/pnpm"
-fi
-path=("$PNPM_HOME" $path)
-
 # bun
 export BUN_INSTALL="$HOME/.bun"
 path=("$BUN_INSTALL/bin" $path)
@@ -239,9 +202,6 @@ path=("$BUN_INSTALL/bin" $path)
 # zsh (Rex, tmux) `brew shellenv` above has just moved Homebrew back in front
 # of it: Homebrew's rust-analyzer would then win over rustup's. Put it first.
 [ -d "$HOME/.cargo/bin" ] && path=("$HOME/.cargo/bin" $path)
-
-# go: binaries installed with `go install`
-[ -d "$HOME/go/bin" ] && path=("$HOME/go/bin" $path)
 
 # fzf shell integration: Ctrl+R over history, Ctrl+T to insert a path, Alt+C to
 # cd into a directory. Without this fzf is only ever reached through the fo()

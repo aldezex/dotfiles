@@ -47,12 +47,7 @@ brew "jq"             # statusline.sh parses its stdin with it
 # Formatters wired into conform.nvim
 brew "stylua"         # lua
 brew "shfmt"          # sh
-brew "biome"          # js / ts / jsx / tsx
 
 # Language servers configured in nvim/lua/plugins/lsp.lua
 brew "lua-language-server"
-brew "gopls"
 brew "rust-analyzer"
-# Pulls in brew's node and typescript. nvm's node still comes first on PATH,
-# so this only backs the language server, it does not take over your toolchain.
-brew "typescript-language-server"

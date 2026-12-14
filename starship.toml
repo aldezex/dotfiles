@@ -10,7 +10,7 @@ format = """
 $directory$git_branch$git_status$git_state
 $character"""
 
-right_format = "$cmd_duration$rust$golang$nodejs$bun$python$lua$haskell"
+right_format = "$cmd_duration$rust$bun$python$lua$haskell"
 
 add_newline = true
 scan_timeout = 10
@@ -89,19 +89,6 @@ symbol = " "
 style = "dim"
 format = "[$symbol]($style)"
 
-[golang]
-symbol = " "
-style = "dim"
-format = "[$symbol]($style)"
-
-[nodejs]
-symbol = " "
-style = "dim"
-format = "[$symbol]($style)"
-
-# starship goes quiet on [nodejs] as soon as there is a bun.lock and hands over
-# to this module, so without it a bun project shows no runtime at all — which is
-# both of the ones on this machine.
 [bun]
 symbol = " "
 style = "dim"

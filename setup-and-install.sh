@@ -63,13 +63,6 @@ LINKS=(
     "claude_settings.json:.claude/settings.json"
     "claude_statusline.sh:.claude/statusline.sh"
     "claude_CLAUDE.md:.claude/CLAUDE.md"
-    "claude_skill_jev_SKILL.md:.claude/skills/jev/SKILL.md"
-    "claude_skill_jev_jev.py:.claude/skills/jev/jev.py"
-    "claude_skill_jev_router.py:.claude/skills/jev/router.py"
-    "claude_agent_jev-tiny.md:.claude/agents/jev-tiny.md"
-    "claude_agent_jev-everyday.md:.claude/agents/jev-everyday.md"
-    "claude_agent_jev-large.md:.claude/agents/jev-large.md"
-    "claude_agent_jev-hardest.md:.claude/agents/jev-hardest.md"
     "codex_AGENTS.md:.codex/AGENTS.md"
     "codex_hooks.json:.codex/hooks.json"
     "codex_session_cleanup.py:.codex/hooks/session-cleanup.py"
@@ -82,10 +75,6 @@ LINKS=(
 CLAUDE_ACCOUNT_LINKS=(
     "claude_CLAUDE.md:CLAUDE.md"
     "claude_statusline.sh:statusline.sh"
-    "claude_agent_jev-tiny.md:agents/jev-tiny.md"
-    "claude_agent_jev-everyday.md:agents/jev-everyday.md"
-    "claude_agent_jev-large.md:agents/jev-large.md"
-    "claude_agent_jev-hardest.md:agents/jev-hardest.md"
 )
 
 NVIM_REPO="https://github.com/aldezex/nvim.git"
