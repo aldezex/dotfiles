@@ -1,4 +1,7 @@
 {
+  "env": {
+    "CARGO_BUILD_JOBS": "2"
+  },
   "cleanupPeriodDays": 20,
   "attribution": {
     "commit": "",

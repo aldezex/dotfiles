@@ -46,6 +46,7 @@ format = "[$symbol$branch]($style) "
 # ASCII counters rather than a wall of glyphs: at a glance you want to know how
 # many of what, and +2 ~1 reads faster than two icons.
 [git_status]
+use_git_executable = true
 style = "warn"
 format = "([$all_status$ahead_behind]($style) )"
 conflicted = "[!${count}](danger) "

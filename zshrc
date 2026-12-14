@@ -68,9 +68,27 @@ bindkey '^[[3~'   delete-char
 # ---------------------------------------------------------------------------
 # Prompt
 # ---------------------------------------------------------------------------
+# Cache generated shell integrations. Keep session state (including the prompt) live.
+_dotfiles_init_zsh() {
+    local exe=${commands[$1]:A} dir=${XDG_CACHE_HOME:-$HOME/.cache}/zsh/init
+    local file=$dir/$1.zsh stamp tmp code
+    if [[ -f $file && -O $file && ! -L $file && $file -nt $exe && $file -nt ${ZDOTDIR:-$HOME}/.zshrc ]] &&
+        IFS= read -r stamp < "$file" && [[ $stamp == "# $exe" ]]; then
+        source "$file"
+        return
+    fi
+    code=$("$@") || return
+    if [[ -n $code ]] && { [[ -d $dir ]] || command mkdir -p -m 700 "$dir"; } &&
+        [[ -O $dir && ! -L $dir ]] && tmp=$(command mktemp "$dir/.$1.XXXXXXXX"); then
+        print -r -- "# $exe"$'\n'"$code" >| "$tmp" && command mv -f "$tmp" "$file" ||
+            command rm -f "$tmp"
+    fi
+    eval "$code"
+}
+
 # Guarded: on a machine where starship is not installed we want the plain
 # zsh prompt, not an error on every single startup.
-command -v starship >/dev/null && eval "$(starship init zsh)"
+command -v starship >/dev/null && _dotfiles_init_zsh starship init zsh
 
 # ---------------------------------------------------------------------------
 # Aliases
@@ -178,13 +196,14 @@ path=("$BUN_INSTALL/bin" $path)
 
 # Prefer rustup over Homebrew in both login and nested shells.
 [[ -d $HOME/.cargo/bin ]] && path=("$HOME/.cargo/bin" $path)
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}"
 
 # fzf shell integration: Ctrl+R over history, Ctrl+T to insert a path, Alt+C to
 # cd into a directory. Without this fzf is only ever reached through the fo()
 # and po() helpers above, which is most of the tool left on the table.
 # Needs compinit already run, hence its place down here.
 if command -v fzf >/dev/null; then
-    source <(fzf --zsh)
+    _dotfiles_init_zsh fzf --zsh
 
     # fd backs the file and directory pickers: it honours .gitignore and skips
     # .git, which plain find does not.
@@ -199,7 +218,8 @@ fi
 # Deliberately last: it hooks into the prompt and wants compinit already done.
 # It does not touch `cd`, so the `up` function and its `,` alias are unaffected;
 # it adds `z` and `zi`, the latter with an fzf picker.
-command -v zoxide >/dev/null && eval "$(zoxide init zsh)"
+command -v zoxide >/dev/null && _dotfiles_init_zsh zoxide init zsh
+unfunction _dotfiles_init_zsh
 
 # Railway is optional.
 if [[ -r $HOME/.railway/env ]]; then
