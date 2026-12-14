@@ -5,21 +5,24 @@ zsh, git, Neovim, Ghostty, Rex, Claude Code and Codex. macOS, Linux and WSL.
 ```sh
 git clone https://github.com/aldezex/dotfiles.git ~/dotfiles
 cd ~/dotfiles
-./setup-and-install.sh --dry-run   # report every difference, change nothing
+./setup-and-install.sh --install --dry-run   # report every difference, change nothing
 ./setup-and-install.sh
 ```
 
-One script does everything: Homebrew, zsh as the login shell, the `Brewfile`,
-the symlinks, and the Neovim config from [aldezex/nvim](https://github.com/aldezex/nvim).
+The installer sets up Homebrew, zsh, the packages in `Brewfile` and
+[Neovim](https://github.com/aldezex/nvim). Use `--update` for package upgrades.
 
-It reconciles rather than installs. Every run compares the machine against this
-repo and touches only what differs, including removing links it used to create
-and no longer does. Run it twice and the second run does nothing.
+Both `./actualiza` and the installer use Python 3.11+ to manage links.
+Add links to [manifest.toml](manifest.toml) under the relevant target.
+Each key is a repository file and its value is a path relative to `$HOME`.
+Only the full installer prunes previously recorded links that still point into
+this repository. A scoped update keeps the other targets' records.
 
-When something is already at a destination and it is not our symlink, it shows
-the diff and asks: take the repo's version, or keep the machine's and copy it
-back here ready to commit. Nothing is overwritten without a backup in
-`~/.dotfiles-backup/`.
+For conflicts, the installer lets you inspect a diff, skip, use the repository
+version (`--yes`), or adopt a regular local file (`--adopt`). Backups live
+under `~/.dotfiles-backup/`. Directories are preserved. Run
+`./setup-and-install.sh --install --links-only --dry-run` to preview links
+without installing dependencies or syncing Neovim.
 
 `./setup-and-install.sh --help` for the flags.
 

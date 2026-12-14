@@ -19,14 +19,13 @@
 #   ./setup-and-install.sh --update        mode 2, no menu
 #   ./setup-and-install.sh --uninstall     mode 3, no menu
 #
-#   ./setup-and-install.sh --dry-run       report every difference, change nothing
+#   ./setup-and-install.sh --install --dry-run   preview without writing
 #   ./setup-and-install.sh --links-only    symlinks only, no packages, no nvim
 #   ./setup-and-install.sh --no-deps       skip package installation
 #   ./setup-and-install.sh --no-nvim       skip the nvim clone and plugin sync
 #   ./setup-and-install.sh --prune         also uninstall packages not in the Brewfile
 #   ./setup-and-install.sh --yes           non-interactive: repo wins every conflict
-#   ./setup-and-install.sh --adopt         non-interactive: the machine wins, and
-#                                          its version is copied back into the repo
+#   ./setup-and-install.sh --adopt         adopt regular files with backups
 #
 # Without a terminal there is nobody to answer the menu, so a mode flag is
 # required: it refuses to guess rather than silently installing.
@@ -35,7 +34,7 @@
 #   1. A package manager (Homebrew), plus the base packages Linux needs first.
 #   2. zsh installed and set as the login shell.
 #   3. Everything in the Brewfile.
-#   4. The symlinks in LINKS below — including REMOVING links this repo used to
+#   4. The symlinks in manifest.toml — including REMOVING links this repo used to
 #      create and no longer does, tracked through a state file.
 #   5. Claude Code accounts, if you want more than one on this machine.
 #   6. The nvim config repo, cloned and with its plugins synced.
@@ -47,36 +46,8 @@
 set -uo pipefail
 
 # ---------------------------------------------------------------------------
-# Desired state
+# Installation defaults
 # ---------------------------------------------------------------------------
-# source (relative to the repo) -> destination (relative to $HOME)
-LINKS=(
-    "zshrc:.zshrc"
-    "zprofile:.zprofile"
-    "gitconfig:.gitconfig"
-    "githelpers:.githelpers"
-    "gitignore_global:.config/git/ignore"
-    "starship.toml:.config/starship.toml"
-    "ghostty.config:.config/ghostty/config"
-    "rex.lua:.config/rex/init.lua"
-    "Nanowise.ghostty:.config/rex/Nanowise.ghostty"
-    "claude_settings.json:.claude/settings.json"
-    "claude_statusline.sh:.claude/statusline.sh"
-    "claude_CLAUDE.md:.claude/CLAUDE.md"
-    "codex_AGENTS.md:.codex/AGENTS.md"
-    "codex_hooks.json:.codex/hooks.json"
-    "codex_session_cleanup.py:.codex/hooks/session-cleanup.py"
-    "codex_integraciones.config.toml:.codex/integraciones.config.toml"
-    "codex_completo.config.toml:.codex/completo.config.toml"
-)
-
-# The same config, mirrored into a secondary Claude Code account directory.
-# source (relative to the repo) -> destination (relative to the account dir)
-CLAUDE_ACCOUNT_LINKS=(
-    "claude_CLAUDE.md:CLAUDE.md"
-    "claude_statusline.sh:statusline.sh"
-)
-
 NVIM_REPO="https://github.com/aldezex/nvim.git"
 NVIM_DIR="$HOME/.config/nvim"
 
@@ -97,9 +68,8 @@ APT_BASE=(build-essential procps curl file git zsh)
 # Setup
 # ---------------------------------------------------------------------------
 DOTFILES="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BACKUP_DIR="$HOME/.dotfiles-backup/$(date +%Y%m%d-%H%M%S)"
+BACKUP_DIR="$HOME/.dotfiles-backup/$(date +%Y%m%d-%H%M%S)-$$"
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles"
-STATE_FILE="$STATE_DIR/linked"
 ACCOUNTS_STATE="$STATE_DIR/claude-accounts"
 ACCOUNTS_FILE="$HOME/.config/dotfiles/claude-accounts.zsh"
 
@@ -138,9 +108,6 @@ if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
 else
     B=; DIM=; GRN=; YLW=; RED=; RST=
 fi
-
-n_linked=0; n_ok=0; n_removed=0; n_adopted=0; n_conflict=0
-CONFLICTS=()
 
 say()  { printf '%s\n' "$*"; }
 info() { printf '%s\n' "${DIM}$*${RST}"; }
@@ -224,7 +191,7 @@ ensure_apt_base() {
         err "  sudo not available; install manually: apt install ${missing[*]}"
         return 1
     fi
-    run sudo apt-get update -qq
+    run sudo apt-get update -qq || return 1
     run sudo apt-get install -y "${missing[@]}"
 }
 
@@ -268,8 +235,10 @@ ensure_brew() {
 step_package_manager() {
     $DO_DEPS || return 0
     head_ "Package manager"
-    [ "$OS" = linux ] && ensure_apt_base
-    ensure_brew || err "  could not set up Homebrew; package steps will be skipped"
+    if [ "$OS" = linux ]; then
+        ensure_apt_base || return 1
+    fi
+    ensure_brew
 }
 
 # ---------------------------------------------------------------------------
@@ -293,7 +262,7 @@ ensure_zsh_login_shell() {
     if ! grep -qxF "$zsh_path" /etc/shells 2>/dev/null; then
         say "  registering $zsh_path in /etc/shells"
         if have sudo; then
-            $DRY_RUN || printf '%s\n' "$zsh_path" | sudo tee -a /etc/shells >/dev/null
+            $DRY_RUN || printf '%s\n' "$zsh_path" | sudo tee -a /etc/shells >/dev/null || return 1
         else
             err "  cannot write /etc/shells without sudo; add $zsh_path by hand"
             return 1
@@ -306,6 +275,7 @@ ensure_zsh_login_shell() {
         return 1
     }
     $IS_WSL && info "  on WSL: close every session for the new shell to take effect"
+    return 0
 }
 
 step_shell() {
@@ -327,20 +297,20 @@ step_packages() {
     fi
 
     if $DRY_RUN; then
-        brew bundle check --file "$DOTFILES/Brewfile" --verbose 2>&1 | sed 's/^/  /'
+        brew bundle check --no-upgrade --file "$DOTFILES/Brewfile" --verbose 2>&1 | sed 's/^/  /'
         return 0
     fi
 
-    if brew bundle check --file "$DOTFILES/Brewfile" >/dev/null 2>&1; then
+    if brew bundle check --no-upgrade --file "$DOTFILES/Brewfile" >/dev/null 2>&1; then
         ok "  every Brewfile package already installed"
     else
-        brew bundle --file "$DOTFILES/Brewfile" 2>&1 | sed 's/^/  /'
+        brew bundle --no-upgrade --file "$DOTFILES/Brewfile" 2>&1 | sed 's/^/  /' || return 1
     fi
 
     if $DO_PRUNE; then
         say ""
         say "  packages installed but not listed in the Brewfile:"
-        brew bundle cleanup --file "$DOTFILES/Brewfile" 2>&1 | sed 's/^/    /'
+        brew bundle cleanup --file "$DOTFILES/Brewfile" 2>&1 | sed 's/^/    /' || return 1
         if interactive; then
             printf '  uninstall them? [y/N] '
             read -r reply </dev/tty
@@ -364,190 +334,19 @@ step_upgrade() {
         brew outdated 2>/dev/null | sed 's/^/  outdated: /'
         return 0
     fi
-    brew update 2>&1 | sed 's/^/  /'
-    brew upgrade 2>&1 | sed 's/^/  /'
-    brew cleanup 2>&1 | sed 's/^/  /'
+    brew update 2>&1 | sed 's/^/  /' || return 1
+    brew upgrade 2>&1 | sed 's/^/  /' || return 1
+    brew cleanup 2>&1 | sed 's/^/  /' || return 1
     ok "  packages upgraded"
 }
 
 # ---------------------------------------------------------------------------
-# 4. Symlinks
+# 4. Shared link management (Python 3.11+)
 # ---------------------------------------------------------------------------
-# Atomic: link to a temporary name, then rename over the destination. `mv -f`
-# on a symlink is a rename(2) — either the old one is there or the new one is,
-# never neither.
-link_atomically() {
-    local src="$1" dest="$2" tmp
-    run mkdir -p "$(dirname "$dest")"
-    $DRY_RUN && return 0
-    tmp="$dest.dotfiles-tmp.$$"
-    ln -s "$src" "$tmp" && mv -f "$tmp" "$dest"
-}
-
-backup() {
-    local dest="$1" rel="$2"
-    run mkdir -p "$BACKUP_DIR/$(dirname "$rel")"
-    run cp -R "$dest" "$BACKUP_DIR/$rel"
-}
-
-show_diff() {
-    local src="$1" dest="$2"
-    if diff -u --label "repo: ${src#$DOTFILES/}" --label "machine: $dest" \
-            "$src" "$dest" 2>/dev/null | head -40; then
-        info "    (identical content, only not a symlink)"
-    fi
-}
-
-# Something is at the destination that is not our symlink. Ask what to do.
-resolve_conflict() {
-    local src="$1" dest="$2" rel="$3" kind="$4"
-
-    case "$CONFLICT_POLICY" in
-        repo)
-            backup "$dest" "$rel"
-            run rm -rf "$dest"
-            link_atomically "$src" "$dest"
-            warn "  ~ $rel  ($kind, backed up, repo version linked)"
-            n_linked=$((n_linked + 1))
-            return 0 ;;
-        local)
-            $DRY_RUN || cp -R "$dest" "$src"
-            backup "$dest" "$rel"
-            run rm -rf "$dest"
-            link_atomically "$src" "$dest"
-            warn "  ~ $rel  ($kind, machine version adopted into the repo)"
-            n_adopted=$((n_adopted + 1))
-            return 0 ;;
-        report)
-            CONFLICTS+=("$rel  ($kind)")
-            warn "  ! $rel  ($kind) — left untouched"
-            n_conflict=$((n_conflict + 1))
-            return 0 ;;
-    esac
-
-    # Interactive
-    while true; do
-        printf '\n%s\n' "${YLW}  conflict: ~/$rel is $kind${RST}"
-        printf '  [r] use the repo version (yours is backed up)\n'
-        printf '  [l] keep this machine and copy it back into the repo\n'
-        printf '  [d] show the diff\n'
-        printf '  [s] skip for now\n'
-        printf '  > '
-        read -r choice </dev/tty
-        case "$choice" in
-            r|R)
-                backup "$dest" "$rel"
-                run rm -rf "$dest"
-                link_atomically "$src" "$dest"
-                ok "    repo version linked"
-                n_linked=$((n_linked + 1)); return 0 ;;
-            l|L)
-                $DRY_RUN || cp -R "$dest" "$src"
-                backup "$dest" "$rel"
-                run rm -rf "$dest"
-                link_atomically "$src" "$dest"
-                ok "    adopted into the repo — it will show up in git status"
-                n_adopted=$((n_adopted + 1)); return 0 ;;
-            d|D) show_diff "$src" "$dest" ;;
-            s|S)
-                CONFLICTS+=("$rel  ($kind)")
-                info "    skipped"
-                n_conflict=$((n_conflict + 1)); return 0 ;;
-            *) info "    r, l, d or s" ;;
-        esac
-    done
-}
-
-declare -a current_dests=()
-
-step_links() {
-    head_ "Config files"
-
-    local entry rel src dest target kind
-    for entry in "${LINKS[@]}"; do
-        rel="${entry##*:}"
-        src="$DOTFILES/${entry%%:*}"
-        dest="$HOME/$rel"
-        current_dests+=("$rel")
-
-        if [ ! -e "$src" ]; then
-            err "  ! ${entry%%:*} listed in LINKS but missing from the repo"
-            continue
-        fi
-
-        # Already correct.
-        if [ -L "$dest" ] && [ "$(readlink "$dest")" = "$src" ]; then
-            n_ok=$((n_ok + 1))
-            continue
-        fi
-
-        # Nothing there: just link it.
-        if [ ! -e "$dest" ] && [ ! -L "$dest" ]; then
-            link_atomically "$src" "$dest"
-            ok "  + $rel"
-            n_linked=$((n_linked + 1))
-            continue
-        fi
-
-        # Something else is there.
-        if [ -L "$dest" ]; then
-            target=$(readlink "$dest")
-            case "$target" in
-                "$DOTFILES"/*) kind="a symlink to $(basename "$target") in this repo" ;;
-                *)             kind="a symlink to $target" ;;
-            esac
-        elif [ -d "$dest" ]; then
-            kind="a real directory"
-        else
-            kind="a real file"
-        fi
-        resolve_conflict "$src" "$dest" "$rel" "$kind"
-    done
-}
-
-# --- Prune: links this repo used to create and no longer does ---------------
-# The state file is what makes this safe. Without it there is no way to tell a
-# link we created last month from one the user made themselves.
-step_stale_links() {
-    head_ "Stale links"
-
-    if [ ! -f "$STATE_FILE" ]; then
-        info "  no previous state recorded; nothing to prune"
-        return 0
-    fi
-
-    local stale=0 old_rel old_dest d still_wanted
-    while IFS= read -r old_rel; do
-        [ -n "$old_rel" ] || continue
-
-        still_wanted=false
-        for d in "${current_dests[@]}"; do
-            [ "$d" = "$old_rel" ] && { still_wanted=true; break; }
-        done
-        $still_wanted && continue
-
-        old_dest="$HOME/$old_rel"
-        [ -L "$old_dest" ] || continue
-
-        # Only ever remove a symlink that still points into this repo.
-        case "$(readlink "$old_dest")" in
-            "$DOTFILES"/*)
-                run rm -f "$old_dest"
-                warn "  - $old_rel  (no longer managed by this repo)"
-                n_removed=$((n_removed + 1))
-                stale=$((stale + 1)) ;;
-            *)
-                info "  . $old_rel points elsewhere now, left alone" ;;
-        esac
-    done < "$STATE_FILE"
-    [ "$stale" -eq 0 ] && ok "  nothing stale"
-    return 0
-}
-
-record_links_state() {
-    $DRY_RUN && return 0
-    mkdir -p "$STATE_DIR"
-    printf '%s\n' "${current_dests[@]}" > "$STATE_FILE"
+manage_links() {
+    if $DRY_RUN; then set -- "$@" --dry-run; fi
+    python3 -B "$DOTFILES/scripts/setup_links.py" "$@" \
+        --backup "$BACKUP_DIR" --policy "$CONFLICT_POLICY"
 }
 
 # ---------------------------------------------------------------------------
@@ -588,58 +387,6 @@ valid_alias_name() {
     esac
 }
 
-# Mirror the shared config into a secondary account directory.
-#
-# settings.json is COPIED, never symlinked: Claude Code rewrites that file in
-# place when you change the model or the theme, which replaces a symlink with a
-# regular file. The hooks and statusline it only ever reads, so those stay
-# links. Paths inside the copy are repointed at the account's own directory.
-provision_account_dir() {
-    local dir="$1" base entry src dest
-    base="$(basename "$dir")"
-
-    run mkdir -p "$dir/hooks"
-
-    for entry in "${CLAUDE_ACCOUNT_LINKS[@]}"; do
-        src="$DOTFILES/${entry%%:*}"
-        dest="$dir/${entry##*:}"
-        [ -e "$src" ] || { err "    ! ${entry%%:*} missing from the repo"; continue; }
-        if [ -L "$dest" ] && [ "$(readlink "$dest")" = "$src" ]; then
-            continue
-        fi
-        link_atomically "$src" "$dest"
-        ok "    + $base/${entry##*:}"
-    done
-
-    # Shared with the primary account so a second copy of the plugin cache does
-    # not land on disk; a directory symlink survives the files rewritten inside.
-    local shared
-    for shared in plugins skills; do
-        [ -e "$HOME/.claude/$shared" ] || continue
-        if [ -L "$dir/$shared" ] && [ "$(readlink "$dir/$shared")" = "$HOME/.claude/$shared" ]; then
-            continue
-        fi
-        link_atomically "$HOME/.claude/$shared" "$dir/$shared"
-        ok "    + $base/$shared -> ~/.claude/$shared"
-    done
-
-    # Written only when it would actually differ: this is a reconciler, and a
-    # file rewritten on every run is churn, not reconciliation.
-    if [ -f "$DOTFILES/claude_settings.json" ]; then
-        local want
-        want="$(sed "s|/\.claude/|/$base/|g" "$DOTFILES/claude_settings.json")"
-        if [ -f "$dir/settings.json" ] && [ "$want" = "$(cat "$dir/settings.json")" ]; then
-            :
-        elif $DRY_RUN; then
-            info "    would write $base/settings.json from the repo"
-        else
-            printf '%s\n' "$want" > "$dir/settings.json.tmp.$$" \
-                && mv -f "$dir/settings.json.tmp.$$" "$dir/settings.json" \
-                && ok "    ~ $base/settings.json"
-        fi
-    fi
-}
-
 write_accounts_file() {
     local primary="$1" secondary="$2" secondary_dir="$3" want
 
@@ -663,8 +410,8 @@ EOF
         return 0
     fi
 
-    mkdir -p "$(dirname "$ACCOUNTS_FILE")"
-    printf '%s\n' "$want" > "$ACCOUNTS_FILE"
+    mkdir -p "$(dirname "$ACCOUNTS_FILE")" || return 1
+    printf '%s\n' "$want" > "$ACCOUNTS_FILE" || return 1
     ok "  ~ ${ACCOUNTS_FILE/#$HOME/~}"
 }
 
@@ -681,6 +428,7 @@ step_claude_accounts() {
     fi
 
     if [ -z "$enabled" ]; then
+        $DRY_RUN && return 0
         if ! interactive; then
             info "  no terminal to ask; skipped (run interactively to set it up)"
             return 0
@@ -694,8 +442,8 @@ step_claude_accounts() {
             [yY]*) enabled=yes ;;
             *)
                 if ! $DRY_RUN; then
-                    mkdir -p "$STATE_DIR"
-                    printf 'enabled=no\n' > "$ACCOUNTS_STATE"
+                    mkdir -p "$STATE_DIR" || return 1
+                    printf 'enabled=no\n' > "$ACCOUNTS_STATE" || return 1
                 fi
                 info "  skipped, and recorded so it does not ask again"
                 return 0 ;;
@@ -707,6 +455,7 @@ step_claude_accounts() {
 
     # Names are asked once and reused on every later run.
     if [ -z "$primary" ] || [ -z "$secondary" ]; then
+        $DRY_RUN && return 0
         if ! interactive; then
             warn "  enabled but no alias names recorded, and no terminal to ask"
             return 0
@@ -731,18 +480,19 @@ step_claude_accounts() {
         done
     fi
 
+    valid_alias_name "$primary" && valid_alias_name "$secondary" && [ "$primary" != "$secondary" ] || return 1
     secondary_dir="$(account_dir_for "$secondary")"
 
-    printf '  %-16s -> %s\n' "$primary" "~/.claude"
+    printf '  %-16s -> %s\n' "$primary" "$HOME/.claude"
     printf '  %-16s -> %s\n' "$secondary" "${secondary_dir/#$HOME/~}"
 
-    provision_account_dir "$secondary_dir"
-    write_accounts_file "$primary" "$secondary" "$secondary_dir"
+    manage_links account --directory "$secondary_dir" || return 1
+    write_accounts_file "$primary" "$secondary" "$secondary_dir" || return 1
 
     if ! $DRY_RUN; then
-        mkdir -p "$STATE_DIR"
+        mkdir -p "$STATE_DIR" || return 1
         printf 'enabled=yes\nprimary=%s\nsecondary=%s\nsecondary_dir=%s\n' \
-            "$primary" "$secondary" "$secondary_dir" > "$ACCOUNTS_STATE"
+            "$primary" "$secondary" "$secondary_dir" > "$ACCOUNTS_STATE" || return 1
     fi
 
     if [ ! -f "$secondary_dir/.claude.json" ]; then
@@ -759,14 +509,14 @@ step_nvim() {
 
     if [ ! -e "$NVIM_DIR" ]; then
         say "  cloning $NVIM_REPO"
-        run git clone --quiet "$NVIM_REPO" "$NVIM_DIR"
+        run git clone --quiet "$NVIM_REPO" "$NVIM_DIR" || return 1
     elif [ -d "$NVIM_DIR/.git" ]; then
         if [ -n "$(git -C "$NVIM_DIR" status --porcelain 2>/dev/null)" ]; then
             warn "  local changes in $NVIM_DIR, not pulling"
             git -C "$NVIM_DIR" status --short 2>/dev/null | sed 's/^/    /'
         else
             say "  updating $NVIM_DIR"
-            run git -C "$NVIM_DIR" pull --quiet --ff-only || warn "  pull failed, left as is"
+            run git -C "$NVIM_DIR" pull --quiet --ff-only || return 1
         fi
     else
         warn "  $NVIM_DIR exists but is not a git clone, left alone"
@@ -778,7 +528,7 @@ step_nvim() {
         if $DRY_RUN; then
             info "    would run: nvim --headless +\"Lazy! sync\" +qa"
         else
-            nvim --headless +"Lazy! sync" +qa 2>&1 | grep -iE "error|E[0-9]+:" | sed 's/^/    /'
+            nvim --headless +"Lazy! sync" +qa 2>&1 | sed 's/^/    /' || return 1
             ok "  plugins synced"
         fi
     elif ! have nvim; then
@@ -810,32 +560,6 @@ confirm_word() {
     [ "$typed" = "$word" ] || { info "  not confirmed, nothing removed"; return 1; }
 }
 
-uninstall_links() {
-    head_ "Symlinks"
-
-    if [ ! -f "$STATE_FILE" ]; then
-        info "  no state file; nothing this repo can prove it created"
-        return 0
-    fi
-
-    local rel dest gone=0
-    while IFS= read -r rel; do
-        [ -n "$rel" ] || continue
-        dest="$HOME/$rel"
-        [ -L "$dest" ] || continue
-        case "$(readlink "$dest")" in
-            "$DOTFILES"/*)
-                run rm -f "$dest"
-                warn "  - $rel"
-                gone=$((gone + 1)) ;;
-            *)
-                info "  . $rel points outside the repo, left alone" ;;
-        esac
-    done < "$STATE_FILE"
-    [ "$gone" -eq 0 ] && ok "  no repo symlinks left to remove"
-    return 0
-}
-
 uninstall_claude_accounts() {
     head_ "Claude Code accounts"
 
@@ -843,7 +567,7 @@ uninstall_claude_accounts() {
     dir="$(accounts_state_get secondary_dir)" || dir=""
 
     if [ -e "$ACCOUNTS_FILE" ]; then
-        run rm -f "$ACCOUNTS_FILE"
+        run rm -f "$ACCOUNTS_FILE" || return 1
         warn "  - ${ACCOUNTS_FILE/#$HOME/~}"
     fi
 
@@ -853,15 +577,16 @@ uninstall_claude_accounts() {
         size="$(du -sh "$dir" 2>/dev/null | cut -f1)"
         warn "  ${dir/#$HOME/~} holds this account's sessions and history (${size:-unknown})"
         if confirm_word DELETE "  it is not recoverable from the repo."; then
-            backup "$dir" "$(basename "$dir")"
-            run rm -rf "$dir"
+            [ "$dir" = "$HOME/$(basename "$dir")" ] && [[ "$dir" = "$HOME"/.claude-?* ]] || return 1
+            run mkdir -p "$BACKUP_DIR" || return 1
+            run mv "$dir" "$BACKUP_DIR/" || return 1
             warn "  - ${dir/#$HOME/~}  (backed up under $BACKUP_DIR)"
         else
             info "  kept"
         fi
     fi
 
-    [ -e "$ACCOUNTS_STATE" ] && run rm -f "$ACCOUNTS_STATE"
+    run rm -f "$ACCOUNTS_STATE" || return 1
     info "  ~/.claude left alone: it is your main account, not a residue"
     return 0
 }
@@ -894,8 +619,9 @@ uninstall_nvim() {
         return 0
     fi
 
-    run rm -rf "$NVIM_DIR"
-    warn "  - ${NVIM_DIR/#$HOME/~}  (clean, and everything is on the remote)"
+    run mkdir -p "$BACKUP_DIR" || return 1
+    run mv "$NVIM_DIR" "$BACKUP_DIR/nvim" || return 1
+    warn "  - ${NVIM_DIR/#$HOME/~}  (moved to $BACKUP_DIR/nvim)"
 }
 
 uninstall_packages() {
@@ -959,52 +685,6 @@ uninstall_packages() {
     fi
 }
 
-# Directories this repo created on the way in and that are now empty. rmdir,
-# never rm -rf: if anything else ended up in one of them it stays, and the
-# failure is the point rather than an error to suppress.
-prune_empty_dirs() {
-    head_ "Empty directories"
-
-    local dirs=() d entry rel
-    for entry in "${LINKS[@]}"; do
-        rel="${entry##*:}"
-        d="$(dirname "$HOME/$rel")"
-        [ "$d" = "$HOME" ] && continue
-        dirs+=("$d")
-    done
-    dirs+=("$(dirname "$ACCOUNTS_FILE")")
-    dirs+=("$STATE_DIR" "$(dirname "$STATE_DIR")")
-
-    # Deepest first, so a parent emptied by its children can go in the same pass.
-    local pruned=0
-    while IFS= read -r d; do
-        [ -d "$d" ] || continue
-        case "$d" in "$HOME"|"$HOME"/) continue ;; esac
-        if $DRY_RUN; then
-            [ -z "$(ls -A "$d" 2>/dev/null)" ] && { info "  would remove empty ${d/#$HOME/~}"; pruned=$((pruned + 1)); }
-        elif rmdir "$d" 2>/dev/null; then
-            warn "  - ${d/#$HOME/~}"
-            pruned=$((pruned + 1))
-        fi
-    done < <(printf '%s\n' "${dirs[@]}" | awk '{print gsub(/\//,"/"), $0}' | sort -rn | cut -d' ' -f2-)
-
-    [ "$pruned" -eq 0 ] && ok "  none left empty"
-    return 0
-}
-
-uninstall_state() {
-    head_ "State"
-    if [ -d "$STATE_DIR" ]; then
-        run rm -rf "$STATE_DIR"
-        warn "  - ${STATE_DIR/#$HOME/~}"
-    else
-        info "  no state directory"
-    fi
-    say ""
-    info "  the repo itself and ~/.dotfiles-backup were not touched."
-    info "  your login shell is still zsh; change it back with chsh if you want."
-}
-
 do_uninstall() {
     head_ "Uninstall"
     say "  this removes the symlinks this repo created, the generated Claude"
@@ -1012,12 +692,13 @@ do_uninstall() {
     say "  Brewfile packages."
     confirm_word UNINSTALL "" || exit 0
 
-    uninstall_links
-    uninstall_claude_accounts
-    uninstall_nvim
+    manage_links uninstall || exit 1
+    uninstall_claude_accounts || exit 1
+    uninstall_nvim || exit 1
     uninstall_packages
-    uninstall_state
-    prune_empty_dirs
+    if ! $DRY_RUN; then
+        rmdir "$STATE_DIR" "$(dirname "$ACCOUNTS_FILE")" 2>/dev/null || true
+    fi
 
     head_ "Done"
     [ -d "$BACKUP_DIR" ] && say "  backup: $BACKUP_DIR"
@@ -1025,56 +706,17 @@ do_uninstall() {
     exit 0
 }
 
-# Bootstrap only: trust entries, credentials, and local model choices stay local.
-step_codex_config() {
-    head_ "Codex"
-    if [ ! -e "$HOME/.codex/config.toml" ] && [ ! -L "$HOME/.codex/config.toml" ]; then
-        run mkdir -p "$HOME/.codex"
-        run cp "$DOTFILES/codex_config.toml" "$HOME/.codex/config.toml"
-        ok "  initial token-efficient config created"
-    else
-        info "  existing config.toml preserved (defaults: codex_config.toml)"
-    fi
-    info "  open /hooks in Codex to review and trust the installed lifecycle hooks"
-}
-
-# ---------------------------------------------------------------------------
 # Dispatch
-# ---------------------------------------------------------------------------
 [ "$MODE" = uninstall ] && do_uninstall
 
-step_package_manager
-step_shell
-step_packages
-step_upgrade
-step_links
-step_stale_links
-record_links_state
-step_claude_accounts
-step_codex_config
-step_nvim
+step_package_manager || exit 1
+step_shell || exit 1
+step_packages || exit 1
+step_upgrade || exit 1
+manage_links install || exit 1
+step_claude_accounts || exit 1
+step_nvim || exit 1
 
-# ---------------------------------------------------------------------------
-# Summary
-# ---------------------------------------------------------------------------
-head_ "Summary"
-say "  linked:     $n_linked"
-say "  adopted:    $n_adopted"
-say "  unchanged:  $n_ok"
-say "  removed:    $n_removed"
-say "  conflicts:  $n_conflict"
-
-[ -d "$BACKUP_DIR" ] && say "  backup:     $BACKUP_DIR"
-
-if [ ${#CONFLICTS[@]} -gt 0 ]; then
-    head_ "Unresolved"
-    for c in "${CONFLICTS[@]}"; do say "  $c"; done
-    say ""
-    say "  rerun and pick per file, or force one side:"
-    say "    ./setup-and-install.sh --install --yes      repo wins"
-    say "    ./setup-and-install.sh --install --adopt    this machine wins, copied into the repo"
-    exit 1
-fi
-
-$DRY_RUN && { say ""; info "  dry run: nothing above was actually changed"; }
+[ ! -d "$BACKUP_DIR" ] || say "  backup: $BACKUP_DIR"
+$DRY_RUN && info "  dry run: nothing above was actually changed"
 exit 0

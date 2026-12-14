@@ -1,0 +1,25 @@
+# Repository file = destination relative to HOME. Each table is an actualiza target.
+[shell]
+zshrc = ".zshrc"
+zprofile = ".zprofile"
+gitconfig = ".gitconfig"
+githelpers = ".githelpers"
+gitignore_global = ".config/git/ignore"
+"starship.toml" = ".config/starship.toml"
+
+[terminal]
+"ghostty.config" = ".config/ghostty/config"
+"rex.lua" = ".config/rex/init.lua"
+"Nanowise.ghostty" = ".config/rex/Nanowise.ghostty"
+
+[claude]
+"claude_settings.json" = ".claude/settings.json"
+"claude_statusline.sh" = ".claude/statusline.sh"
+"claude_CLAUDE.md" = ".claude/CLAUDE.md"
+
+[codex]
+"codex_AGENTS.md" = ".codex/AGENTS.md"
+"codex_hooks.json" = ".codex/hooks.json"
+"codex_session_cleanup.py" = ".codex/hooks/session-cleanup.py"
+"codex_integraciones.config.toml" = ".codex/integraciones.config.toml"
+"codex_completo.config.toml" = ".codex/completo.config.toml"
