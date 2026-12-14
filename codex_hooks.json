@@ -6,13 +6,18 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CODEX_HOME:-$HOME/.codex}/herdr-agent-state.sh\" session",
-            "timeout": 10
-          },
-          {
-            "type": "command",
             "command": "python3 \"${CODEX_HOME:-$HOME/.codex}/hooks/session-cleanup.py\" hook",
             "timeout": 120
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/sh -c 'rex __internal session-start --agent codex --feature-session-naming=false 2>/dev/null || true'",
+            "timeout": 5,
+            "statusMessage": "Loading Rex terminal context"
           }
         ]
       }

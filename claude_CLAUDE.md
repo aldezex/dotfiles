@@ -27,22 +27,9 @@ finish.** That includes:
    `git worktree list` instead of getting lost.
 2. **If you need scratch space, use the session scratchpad directory**, not
    `/private/tmp` directly. The harness isolates and labels it.
-3. **Before calling a task done**, check and clean up:
-   ```
-   git worktree list                 # any left that you created?
-   ls "${TMPDIR:-/tmp}" /tmp         # any copies of yours left?
-   docker ps -a && docker images     # anything left from a test?
-   ```
-4. **Never delete blindly.** Before removing a copy or a worktree, verify it has
-   no uncommitted changes and no commits missing from the origin repo. If it
-   does, leave it and tell Álvaro.
-
-### Safety net
-
-There is a hook (`~/.claude/hooks/session-cleanup.sh`, registered on
-`SessionStart` and `SessionEnd`) that sweeps up whatever escapes. **That is not
-an excuse to skip cleaning up**: it is deliberately conservative and only
-deletes what it can prove is disposable — it respects anything modified in the
-last hour, anything with uncommitted changes, and anything holding commits that
-are not on a remote. Everything it decides to keep is recorded in
-`~/.claude/session-cleanup-report.log`.
+3. Before finishing, check only the resources you created in this session.
+   Keep locked or active worktrees, uncommitted changes, ignored files and
+   unique commits. If ownership or safety is uncertain, report what remains.
+4. Remove a disposable worktree with `git worktree remove` without force.
+   Leave Codex-managed worktrees to their registered owner. Never sweep shared
+   temporary directories or unlock worktrees for cleanup.

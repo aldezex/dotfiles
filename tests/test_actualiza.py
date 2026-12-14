@@ -32,6 +32,15 @@ class UpdateTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             a.merge_defaults('features = { apps = true }\n')
 
+    def test_terminal_includes_rex_and_theme(self):
+        self.assertIn(("rex.lua", ".config/rex/init.lua"), a.planned_links("terminal"))
+        self.assertIn(("Nanowise.ghostty", ".config/rex/Nanowise.ghostty"), a.planned_links("terminal"))
+
+    def test_claude_has_no_global_cleanup(self):
+        root = SCRIPT.parents[1]
+        self.assertNotIn("session-cleanup.sh", (root / "claude_settings.json").read_text())
+        self.assertNotIn("claude_hook_session-cleanup.sh", (root / "setup-and-install.sh").read_text())
+
     def test_target_selection(self):
         self.assertTrue(a.planned_links('codex'))
         self.assertTrue(all(src.startswith('codex_') for src, _ in a.planned_links('codex')))

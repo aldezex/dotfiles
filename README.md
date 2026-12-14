@@ -1,6 +1,6 @@
 # dotfiles
 
-zsh, git, Neovim, Ghostty, herdr, Claude Code and Codex. macOS, Linux and WSL.
+zsh, git, Neovim, Ghostty, Rex, Claude Code and Codex. macOS, Linux and WSL.
 
 ```sh
 git clone https://github.com/aldezex/dotfiles.git ~/dotfiles
@@ -80,7 +80,7 @@ off for private work. State and counters live in
 ## Codex
 
 The reconciler links the global `AGENTS.md`, `hooks.json`, cleanup helper,
-herdr integration, and the `integraciones` / `completo` CLI profiles into
+and the `integraciones` / `completo` CLI profiles into
 `~/.codex`. For a new machine it copies `codex_config.toml` as the initial
 configuration. An existing `config.toml` stays local: trusted project paths,
 account settings, and model choices are never copied into this public repo.
@@ -95,16 +95,15 @@ are left alone (their versioned skill paths are not portable).
 
 ### Hook activation
 
-After installing, open a new Codex session and use `/hooks` to review and trust
-both the herdr SessionStart handler and the cleanup SessionStart/SessionEnd
+After installing, open a new Codex session and use `/hooks` to review the Rex
+SessionStart handler and the cleanup SessionStart/SessionEnd
 handlers. Codex skips untrusted hook definitions. Trust must be reviewed again
 when their definitions change; the installer does not bypass it. On an existing
 configuration, ensure `[features] hooks = true` if hooks were disabled.
 
-The herdr script is the native v7 integration from `herdr integration install
-codex`, with its portable command configured in `codex_hooks.json`. Outside a
-herdr pane it does nothing. Reinstalling the herdr integration may rewrite the
-linked files; review the resulting diff before committing.
+In Rex, run `rex skill setup --agent codex` to install the local skill.
+For Claude, run `rex skill setup --agent claude` in the active profile after
+regenerating secondary accounts, since that step replaces their settings.
 
 ### Temporary worktrees and cleanup
 
@@ -219,7 +218,7 @@ Supported targets:
 | --- | --- |
 | `codex` | Instructions, hooks, profiles and minimal-mode config settings |
 | `claude` | Primary Claude account's managed settings, instructions, hooks, and the Jev skill and agents |
-| `terminal` | Ghostty and herdr config/cheatsheet |
+| `terminal` | Rex and Ghostty configuration |
 | `shell` | zsh, Starship and Git config/helpers |
 | `todo` | All the above |
 

@@ -17,7 +17,7 @@ REPO = Path(__file__).resolve().parents[1]
 GROUPS = {
     'codex': ('codex_',),
     'claude': ('claude_',),
-    'terminal': ('ghostty.config', 'herdr.toml', 'herdr-hotkeys-cheatsheet.md'),
+    'terminal': ('ghostty.config', 'rex.lua', 'Nanowise.ghostty'),
     'shell': ('zshrc', 'zprofile', 'starship.toml', 'gitconfig', 'githelpers', 'gitignore_global'),
 }
 DEFAULTS = {

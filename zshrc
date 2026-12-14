@@ -132,8 +132,7 @@ alias bear='clear && echo "Clear as a bear!"'
 # Claude Code: one account per CLAUDE_CONFIG_DIR. Each directory keeps its own
 # .claude.json — which is where the OAuth session lives — plus its own history
 # and projects; CLAUDE.md, the hooks, the statusline, plugins and skills are
-# shared by symlink. Plain `claude` still uses ~/.claude, so the IDE extension
-# and anything scripted are unaffected.
+# shared by symlink.
 #
 # The aliases are per machine, not per repo: setup-and-install.sh generates them
 # from the names chosen there, and on a machine that declined multiple accounts
@@ -237,7 +236,7 @@ path=("$BUN_INSTALL/bin" $path)
 # rust (rustup): puts cargo, rustfmt and rust-analyzer on PATH.
 [ -s "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
 # cargo/env does nothing when ~/.cargo/bin is already on PATH, and in a nested
-# zsh (herdr, tmux) `brew shellenv` above has just moved Homebrew back in front
+# zsh (Rex, tmux) `brew shellenv` above has just moved Homebrew back in front
 # of it: Homebrew's rust-analyzer would then win over rustup's. Put it first.
 [ -d "$HOME/.cargo/bin" ] && path=("$HOME/.cargo/bin" $path)
 
