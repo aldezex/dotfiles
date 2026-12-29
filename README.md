@@ -27,6 +27,9 @@ without installing dependencies or syncing Neovim.
 `./setup-and-install.sh --help` for the flags.
 
 Because these are symlinks, editing `~/.zshrc` is editing this repo.
+This repo is public: settings for one machine go in
+`~/.config/dotfiles/local.zsh` and `~/.gitconfig.local`, which `zshrc` and
+`gitconfig` load when they exist.
 
 ## Windows
 

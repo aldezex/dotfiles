@@ -228,3 +228,8 @@ if [[ -r $HOME/.railway/env ]]; then
     source "$HOME/.railway/env"
 fi
 # <<< railway initialize <<<
+
+# Settings for this machine only. Kept outside this repo, which is public.
+if [[ -r $HOME/.config/dotfiles/local.zsh ]]; then
+    source "$HOME/.config/dotfiles/local.zsh"
+fi

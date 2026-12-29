@@ -103,3 +103,8 @@
 # vector (a hostile .gitmodules pointing at local paths) in every repo you
 # clone. When a local-submodule test needs it, pass it per invocation:
 #     git -c protocol.file.allow=always clone …
+
+# Settings for this machine only. Kept outside this repo, which is public.
+# Git ignores the include when the file does not exist.
+[include]
+  path = ~/.gitconfig.local
