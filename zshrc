@@ -101,7 +101,9 @@ alias evc='nvim ~/.config/nvim'
 # eza: `ls` with colours by type, icons and git status.
 # All guarded: on a machine without eza this falls back to the normal `ls`
 # rather than leaving the terminal with no `ls` at all.
-if command -v eza >/dev/null; then
+# Interactive shells only: with no path and an open stdin, eza waits for input
+# forever, which hung commands run by scripts and coding agents.
+if [[ -o interactive ]] && command -v eza >/dev/null; then
     alias ls='eza --icons --group-directories-first'
     alias ll='eza --icons --group-directories-first --long --git --header'
     alias la='eza --icons --group-directories-first --long --git --header --all'
